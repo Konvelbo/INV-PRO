@@ -1,5 +1,12 @@
-import { Button } from "@/src/components/ui/button";
+"use client";
+
+import { useInvoice } from "@/src/context/InvoiceContext";
 
 export default function Home() {
-  return;
+ 
+
+  return (
+    <main>
+    </main>
+  );
 }

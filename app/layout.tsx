@@ -2,6 +2,11 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { cn } from "@/lib/utils";
+import Navbare from "@/src/components/Navbare";
+import { AppSidebar } from "@/src/components/app-sidebare";
+import { SidebarProvider } from "@/src/components/ui/sidebar";
+import { InvoiceProvider } from "@/src/context/InvoiceContext";
+import toast, { Toaster } from 'react-hot-toast';
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -24,16 +29,27 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="h-full">
+    <html
+      suppressHydrationWarning
+      lang="en"
+      className="h-screen"
+    >
       <body
         className={cn(
           geistSans.variable,
           geistMono.variable,
           "antialiased",
-          "w-full h-full flex justify-center items-center",
+          "w-full h-full",
         )}
       >
-        {children}
+        <Toaster />
+        <Navbare />
+        <InvoiceProvider>
+          <SidebarProvider>
+            <AppSidebar />
+            <main className="w-full h-screen p-5">{children}</main>
+          </SidebarProvider>
+        </InvoiceProvider>
       </body>
     </html>
   );

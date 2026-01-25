@@ -1,12 +1,6 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
-
 generator client {
-  provider = "prisma-client"
-  output = "node_modules/@prisma/client"
+  provider = "prisma-client-js"
+  output = "../generated/client"
 }
 
 datasource db {
@@ -14,34 +8,40 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-
-model User {
-  id        String   @id @default(auto()) @map("_id") @db.ObjectId
-  email     String   @unique
-  name      String
-  password  String
-  createdAt DateTime @default(now())
-}
-
 model Invoice {
   id            String   @id @default(auto()) @map("_id") @db.ObjectId
-  invoiceNumber String   @unique
-  sellerName    String
+  reference     String   @unique
+  type          String   // PROFORMA | FACTURE
+  city          String
+  invoiceDate   DateTime
+
+
   clientName    String
+  object        String
+  managerName   String
+
+  deliveryAddress String
+
   totalHT       Float
-  totalTVA      Float
-  totalTTC      Float
-  pdfUrl        String
-  items         InvoiceItem[]
+  totalMaterial Float
+  amountWords   String
+
+  pdfUrl        String?
+  pdfPublicId   String?   // Cloudinary
+
   createdAt     DateTime @default(now())
+
+  items         InvoiceItem[]
 }
 
 model InvoiceItem {
-  id          String   @id @default(auto()) @map("_id") @db.ObjectId
-  quantity    Int
-  price       Float
-  unitPriceHT   Float
-  TVAPercentage Float
-  itemTotalTVA    Float
-  itemTotalTTC    Float
+  id          String  @id @default(auto()) @map("_id") @db.ObjectId
+  designation String
+  unit        String @default("U")
+  quantity    Float
+  unitPrice   Float
+  totalPrice  Float
+
+  invoiceId   String
+  invoice     Invoice @relation(fields: [invoiceId], references: [id])
 }

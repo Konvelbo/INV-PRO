@@ -1,0 +1,46 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/client"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+model Invoice {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  reference   String   @unique
+  type        String // PROFORMA | FACTURE
+  city        String
+  invoiceDate DateTime
+
+  clientName  String
+  object      String
+  managerName String
+
+  deliveryAddress String
+
+  totalHT       Float
+  totalMaterial Float
+  amountWords   String
+
+  pdfUrl      String?
+  pdfPublicId String? // Cloudinary
+
+  createdAt DateTime @default(now())
+
+  items InvoiceItem[]
+}
+
+model InvoiceItem {
+  id          String @id @default(auto()) @map("_id") @db.ObjectId
+  designation String
+  unit        String @default("U")
+  quantity    Float
+  unitPrice   Float
+  totalPrice  Float
+
+  invoiceId String
+  invoice   Invoice @relation(fields: [invoiceId], references: [id])
+}
