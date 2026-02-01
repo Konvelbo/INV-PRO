@@ -8,9 +8,14 @@ import {
   useEffect,
 } from "react";
 import { InvoiceItemProps, InvoiceProps } from "@/lib/invoice-pdf";
+import { v4 as uuidv4 } from "uuid";
 
-interface InvoiceContextType {
-  reference: string;
+export interface InvoiceItemWithId extends InvoiceItemProps {
+  id: string;
+}
+
+export interface InvoiceContextType {
+  // reference: string;
   city: string;
   setCity: (value: string) => void;
   clientName: string;
@@ -35,8 +40,8 @@ interface InvoiceContextType {
   setAmoutWorlds: (value: string) => void;
   managerName: string;
   setManagerName: (value: string) => void;
-  itemsArr: InvoiceProps[];
-  setItemsArr: (value: InvoiceProps[]) => void;
+  itemsArr: InvoiceItemWithId[];
+  setItemsArr: (value: InvoiceItemWithId[]) => void;
 }
 
 const InvoiceContext = createContext<InvoiceContextType | undefined>(undefined);
@@ -54,8 +59,8 @@ export function InvoiceProvider({ children }: { children: ReactNode }) {
   const [totalHT, setTotalHT] = useState<number>(0);
   const [managerName, setManagerName] = useState<string>("");
   const [amountWords, setAmoutWorlds] = useState<string>("");
-  const [itemsArr, setItemsArr] = useState<InvoiceProps[]>([]);
-  console.log(itemsArr)
+  const [itemsArr, setItemsArr] = useState<InvoiceItemWithId[]>([]);
+  console.log(itemsArr);
 
   return (
     <InvoiceContext.Provider
@@ -96,7 +101,7 @@ export function InvoiceProvider({ children }: { children: ReactNode }) {
 export function useInvoice() {
   const context = useContext(InvoiceContext);
   if (!context) {
-    throw new Error("useInvoice must be used within InvoiceProvider");
+    return;
   }
   return context;
 }

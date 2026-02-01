@@ -7,6 +7,7 @@ import { AppSidebar } from "@/src/components/app-sidebare";
 import { SidebarProvider } from "@/src/components/ui/sidebar";
 import { InvoiceProvider } from "@/src/context/InvoiceContext";
 import toast, { Toaster } from 'react-hot-toast';
+import CanvasProvider from "@/src/context/canvasContext";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -44,12 +45,15 @@ export default function RootLayout({
       >
         <Toaster />
         <Navbare />
+          
+        <CanvasProvider>
         <InvoiceProvider>
           <SidebarProvider>
             <AppSidebar />
-            <main className="w-full h-screen p-5">{children}</main>
+            <main id="scroll_main" className="w-full h-screen p-5 overflow-y-scroll">{children}</main>
           </SidebarProvider>
         </InvoiceProvider>
+        </CanvasProvider>
       </body>
     </html>
   );

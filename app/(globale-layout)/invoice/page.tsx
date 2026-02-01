@@ -5,11 +5,17 @@ import { Button } from "@/src/components/ui/button";
 import { Suspense, useEffect, useState } from "react";
 import { useInvoice } from "@/src/context/InvoiceContext";
 import toast, { Toaster } from "react-hot-toast";
+import { useCanvas } from "@/src/context/canvasContext";
 
 function Invoice() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [url, setUrl] = useState<string | null>(null);
+  const {
+    increase,
+    decrease,
+  } = useCanvas()
+
   const {
     city,
     clientName,
@@ -117,7 +123,7 @@ function Invoice() {
   };
 
   return (
-    <div className="flex justify-center relative">
+    <div className="flex justify-center relative p-50">
       <InvoiceCanvas />
       <div className="absolute bottom-70 right-5 flex gap-2">
         <Button
