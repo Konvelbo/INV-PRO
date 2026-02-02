@@ -1,248 +1,413 @@
-import { jsPDF } from "jspdf";
-
-export type InvoiceProps = {
-  reference: string;
-  type: string;
-  city: string;
-  invoiceDate: Date | string;
-  clientName: string;
-  object: string;
-  managerName: string;
-  totalHT: number;
-  totalMaterial: number;
-  amountWords: string;
-  pdfUrl?: string;
-  createdAt?: Date;
-  items: InvoiceItemProps[];
-};
-
-export type InvoiceItemProps = {
+export type InvoiceItem = {
   designation: string;
   unit: string;
   quantity: number;
   unitPrice: number;
-  totalPrice?: number;
+  totalPrice: number;
 };
 
-export const generateInvoicePDF = async (
-  invoiceData: InvoiceProps,
-): Promise<Buffer> => {
-  const {
-    reference,
-    city,
-    clientName,
-    object,
-    totalMaterial,
-    totalHT,
-    amountWords,
-    managerName,
-    items,
-  } = invoiceData;
+export type InvoiceItemProps = InvoiceItem;
 
+export type InvoiceProps = {
+  reference: string;
+  city: string;
+  clientName: string;
+  object: string;
+  items: InvoiceItem[];
+  totalHT: number;
+  totalMaterial: number;
+  ManagerName: string;
+  amountWords: string;
+};
+
+// reference: "REF2025/000215",
+//         city: city,
+//         clientName: clientName,
+//         object: object,
+//         managerName: managerName,
+//         totalHT: totalHT,
+//         totalMaterial: totalMaterial,
+//         amountWords: amountWords,
+//         items: itemsArr,
+
+export function invoiceTemplate(data: {
+  reference: string;
+  city: string;
+  clientName: string;
+  object: string;
+  items: InvoiceItem[];
+  totalHT: number;
+  totalMaterial: number;
+  ManagerName: string;
+  amountWords: string;
+}) {
   const date = new Date().toLocaleDateString("fr-FR");
-
-  // Create PDF (A4)
-  const doc = new jsPDF();
-  const pageWidth = doc.internal.pageSize.getWidth(); // 210mm
-  const pageHeight = doc.internal.pageSize.getHeight(); // 297mm
-  const margin = 12;
-
-  let yPosition = 15;
-
-  // ==================== HEADER ====================
-  const paddingTop = 50; // Add padding to the top of the page
-  yPosition = paddingTop;
-
-  doc.setFontSize(18);
-  doc.setFont(undefined, "bold");
-  doc.text(`PROFORMA : ${reference}`, margin, yPosition);
-
-  // Date on the right
-  doc.setFontSize(11);
-  doc.setFont(undefined, "normal");
-  const dateText = `le ${date}`;
-  const textWidth = doc.getTextWidth(dateText);
-  doc.text(dateText, pageWidth - margin - textWidth, yPosition);
-  yPosition += 15;
-
-  // Divider line
-  doc.setLineWidth(0.5);
-  doc.line(margin, yPosition, pageWidth - margin, yPosition);
-  yPosition += 10;
-
-  // ==================== DELIVERY & INVOICE ADDRESS ====================
-  const halfWidth = (pageWidth - 2 * margin - 1) / 2;
-  
-  // Delivery address box
-  doc.rect(margin, yPosition, halfWidth, 20);
-  doc.setFontSize(13);
-  doc.text(`Delivery address : ${object}`, margin + 2, yPosition + 7);
-  doc.text(city, margin + 2, yPosition + 14);
-
-  // Invoice address box
-  doc.rect(margin + halfWidth + 1, yPosition, halfWidth, 20);
-  doc.text(`invoice address : ${object}`, margin + halfWidth + 3, yPosition + 7);
-  doc.text(city, margin + halfWidth + 3, yPosition + 14);
-
-  yPosition += 24;
-
-  // ==================== CLIENT INFO ====================
-  doc.rect(margin, yPosition, pageWidth - 2 * margin, 20);
-  doc.setFontSize(13);
-  doc.text(`Client :`, margin + 2, yPosition + 7);
-  doc.text(`Objet : ${object}`, margin + 2, yPosition + 14);
-
-  yPosition += 24;
-
-  // ==================== ITEMS TABLE ====================
-  const colWidths = {
-    designation: 80,
-    unite: 20,
-    qte: 18,
-    pu: 30,
-    pt: 32,
+  const totalPrice = (item: InvoiceItem) => {
+    return item.quantity * item.unitPrice;
   };
+  const formatCurrency = (value: number) =>
+    new Intl.NumberFormat("fr-FR", {
+      style: "currency",
+      currency: "EUR",
+      minimumFractionDigits: 2,
+    }).format(value);
 
-  const colX = {
-    designation: margin,
-    unite: margin + colWidths.designation,
-    qte: margin + colWidths.designation + colWidths.unite,
-    pu: margin + colWidths.designation + colWidths.unite + colWidths.qte,
-    pt:
-      margin +
-      colWidths.designation +
-      colWidths.unite +
-      colWidths.qte +
-      colWidths.pu,
-  };
+  const totalht = data.items.reduce((sum, item) => sum + totalPrice(item), 0);
+  const totalmaterial = data.items.reduce(
+    (sum, item) => sum + Number(item.quantity),
+    0,
+  );
 
-  const headerHeight = 10;
-  const rowHeight = 10;
+  // Pagination helper: show first page items (up to 14) and keep rest for the next page
+  const itemsPerPage = 14;
+  const firstPageItems = data.items.slice(0, itemsPerPage);
+  const restItems = data.items.slice(itemsPerPage);
+  const restTotal = restItems.reduce(
+    (sum, item) => sum + Number(item.totalPrice ?? totalPrice(item)),
+    0,
+  );
 
-  // Header row
-  doc.setFontSize(9);
-  doc.setFont(undefined, "bold");
+  return `
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
 
-  doc.rect(colX.designation, yPosition, colWidths.designation, headerHeight);
-  doc.text("DESIGNATION", colX.designation + 2, yPosition + 6.5);
-
-  doc.rect(colX.unite, yPosition, colWidths.unite, headerHeight);
-  doc.text("UNITE", colX.unite + 1, yPosition + 6.5);
-
-  doc.rect(colX.qte, yPosition, colWidths.qte, headerHeight);
-  doc.text("QTE", colX.qte + 2, yPosition + 6.5);
-
-  doc.rect(colX.pu, yPosition, colWidths.pu, headerHeight);
-  doc.text("P.U", colX.pu + 2, yPosition + 6.5);
-
-  doc.rect(colX.pt, yPosition, colWidths.pt, headerHeight);
-  doc.text("P.T", colX.pt + 2, yPosition + 6.5);
-
-  yPosition += headerHeight;
-
-  // Data rows
-  doc.setFontSize(8);
-  doc.setFont(undefined, "normal");
-
-  if (items && items.length > 0) {
-    items.forEach((item: InvoiceItemProps, index: number) => {
-      if (index > 0 && index % 14 === 0) {
-        doc.addPage(); // Add a new page after every 16 items
-        yPosition = paddingTop; // Reset yPosition for the new page
-
-        // Re-draw the table header on the new page
-        doc.setFontSize(9);
-        doc.setFont(undefined, "bold");
-
-        doc.rect(colX.designation, yPosition, colWidths.designation, headerHeight);
-        doc.text("DESIGNATION", colX.designation + 2, yPosition + 6.5);
-
-        doc.rect(colX.unite, yPosition, colWidths.unite, headerHeight);
-        doc.text("UNITE", colX.unite + 1, yPosition + 6.5);
-
-        doc.rect(colX.qte, yPosition, colWidths.qte, headerHeight);
-        doc.text("QTE", colX.qte + 2, yPosition + 6.5);
-
-        doc.rect(colX.pu, yPosition, colWidths.pu, headerHeight);
-        doc.text("P.U", colX.pu + 2, yPosition + 6.5);
-
-        doc.rect(colX.pt, yPosition, colWidths.pt, headerHeight);
-        doc.text("P.T", colX.pt + 2, yPosition + 6.5);
-
-        yPosition += headerHeight;
-      }
-
-      const total = item.quantity * item.unitPrice;
-
-      doc.rect(colX.designation, yPosition, colWidths.designation, rowHeight);
-      doc.text(item.designation || "", colX.designation + 2, yPosition + 6.5);
-
-      doc.rect(colX.unite, yPosition, colWidths.unite, rowHeight);
-      doc.text(item.unit || "", colX.unite + 1, yPosition + 6.5);
-
-      doc.rect(colX.qte, yPosition, colWidths.qte, rowHeight);
-      doc.text(String(item.quantity || 0), colX.qte + 2, yPosition + 6.5);
-
-      doc.rect(colX.pu, yPosition, colWidths.pu, rowHeight);
-      doc.text(String(item.unitPrice || 0), colX.pu + 2, yPosition + 6.5);
-
-      doc.rect(colX.pt, yPosition, colWidths.pt, rowHeight);
-      doc.text(String(total || 0), colX.pt + 2, yPosition + 6.5);
-
-      yPosition += rowHeight;
-    });
-  } else {
-    // Empty row
-    doc.rect(colX.designation, yPosition, colWidths.designation, rowHeight);
-    doc.rect(colX.unite, yPosition, colWidths.unite, rowHeight);
-    doc.rect(colX.qte, yPosition, colWidths.qte, rowHeight);
-    doc.rect(colX.pu, yPosition, colWidths.pu, rowHeight);
-    doc.rect(colX.pt, yPosition, colWidths.pt, rowHeight);
-    yPosition += rowHeight;
+<style>
+  /* =========================
+     GLOBAL / PAGE A4
+  ========================== */
+  body {
+    margin: 0;
+    padding: 0;
+    background: #eee;
+    font-family: "Times New Roman", serif;
+    font-size: 11px;
+    color: #000;
   }
 
-  yPosition += 8;
+  #canvas {
+    width: 794px;              /* A4 */
+    min-height: 1123px;
+    margin: 0 auto;
+    // background: #fff;
+    padding: 220px 30px 40px 30px;
+    box-sizing: border-box;
+  }
 
-  // ==================== TOTALS ====================
-  doc.setFontSize(9);
-  doc.setFont(undefined, "bold");
+  .page-break {
+    page-break-before: always
+  }
 
-  // Total Materiel
-  doc.rect(colX.pu, yPosition, colWidths.pu, rowHeight);
-  doc.text("TOTAL MATERIEL", colX.pu + 2, yPosition + 6.5);
-  doc.rect(colX.pt, yPosition, colWidths.pt, rowHeight);
-  doc.text(String(totalMaterial || 0), colX.pt + 2, yPosition + 6.5);
-  yPosition += rowHeight;
+  h1, h2, h3, p {
+    margin: 0;
+    padding: 0;
+  }
 
-  // Total HT
-  doc.rect(colX.pu, yPosition, colWidths.pu, rowHeight);
-  doc.text("TOTAL HT", colX.pu + 2, yPosition + 6.5);
-  doc.rect(colX.pt, yPosition, colWidths.pt, rowHeight);
-  doc.text(String(totalHT || 0), colX.pt + 2, yPosition + 6.5);
+  .ref {
+    text-decoration: underline;
+  }
 
-  yPosition += rowHeight + 15;
+  .date {
+    font-weight: normal;
+    font-size: 13px;
+  }
 
-  // ==================== AMOUNT IN WORDS ====================
-  doc.setFontSize(9);
-  doc.setFont(undefined, "normal");
-  doc.text("Arrêté la présente facture à la somme de :", margin, yPosition);
-  yPosition += 8;
+  /* =========================
+     HEADER
+  ========================== */
+  .header {
+    display: flex;
+    align-items: flex-start;
+    gap: 20px;
+  }
 
-  doc.setFontSize(13);
-  doc.setFont(undefined, "bold");
-  doc.text(amountWords, margin, yPosition);
+  .logo {
+    width: 120px;
+  }
 
-  // ==================== SIGNATURE ====================
-  const signY = pageHeight - 35;
-  doc.setFontSize(10);
-  doc.setFont(undefined, "normal");
-  doc.text("Le Responsable", pageWidth - margin - 45, signY);
+  .logo img {
+    width: 100%;
+  }
 
-  doc.setFontSize(12);
-  doc.setFont(undefined, "bold");
-  doc.text(managerName, pageWidth - margin - 50, signY + 8);
+  .company-info h1 {
+    font-size: 16px;
+    font-weight: bold;
+  }
 
-  // Convert to buffer
-  const pdfBytes = doc.output("arraybuffer");
-  return Buffer.from(pdfBytes);
-};
+  .company-info p {
+    font-size: 10px;
+    line-height: 1.35;
+    margin-top: 4px;
+  }
+
+  /* =========================
+     PROFORMA LINE
+  ========================== */
+  .proforma-line {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 25px;
+    font-weight: bold;
+    font-size: 20px;
+  }
+
+  /* =========================
+     ADDRESS BLOCK
+  ========================== */
+  .address-container {
+    border: 1px solid #000;
+    margin-top: 15px;
+  }
+
+  .address-header {
+    display: flex;
+    border-bottom: 1px solid #000;
+    height: 30px;
+    font-size: 14px;
+  }
+
+  .address-title {
+    width: 50%;
+    padding: 6px;
+    font-weight: bold;
+    border-right: 1px solid #000;
+  }
+
+  .address-title:last-child {
+    border-right: none;
+  }
+
+  .client-info {
+    padding: 8px;
+  }
+
+  .client-info p {
+    margin-bottom: 4px;
+    font-weight: bold;
+    font-size: 15px;
+  }
+
+  /* =========================
+     TABLE
+  ========================== */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 15px;
+  }
+
+  thead {
+    height: 30px;
+  }
+
+  th, td {
+    border: 1px solid #000;
+    padding: 4px;
+    font-size: 11px;
+  }
+
+  th {
+    font-weight: bold;
+    text-align: center;
+    font-size: 16px;
+  }
+
+  tr {
+    height: 35px;
+  }
+
+  td {
+    font-size: 14px;
+  }
+
+  td:nth-child(1) {
+    text-align: left;
+  }
+
+  td:nth-child(2),
+  td:nth-child(3) {
+    text-align: center;
+  }
+
+  td:nth-child(4),
+  td:nth-child(5) {
+    text-align: center;
+  }
+
+  /* =========================
+     TOTALS
+  ========================== */
+  .totals {
+    width: 40%;
+    margin-left: auto;
+    margin-top: 10px;
+    background-color: #eee;
+  }
+
+  .totals td {
+    font-weight: bold;
+    padding: 5px;
+  }
+
+  /* =========================
+     FOOTER
+  ========================== */
+  .amount-text {
+    margin-top: 15px;
+    font-weight: bold;
+    text-transform: uppercase;
+  }
+
+  .signature {
+    margin-top: 30px;
+    text-align: right;
+    font-weight: bold;
+  }
+
+  .footer {
+    margin-top: 40px;
+    font-size: 9px;
+    text-align: center;
+    border-top: 1px solid #000;
+    padding-top: 6px;
+  }
+
+  /* page-break helper */
+  .page-break { page-break-before: always; height: 1px; }
+</style>
+</head>
+
+<body>
+<div id="canvas">
+
+  <!-- HEADER -->
+  <div class="header">
+    
+  </div>
+
+  <!-- PROFORMA -->
+  <div class="proforma-line">
+    <span class="ref">PROFORMA : ${data.reference}</span>
+    <span class="date">${data.city} le ${date}</span>
+  </div>
+
+  <!-- ADDRESS -->
+  <div class="address-container">
+    <div class="address-header">
+      <div class="address-title">Adresse de facturation</div>
+      <div class="address-title">Adresse de livraison</div>
+    </div>
+
+    <div class="client-info">
+      <p>Client : ${data.clientName}</p>
+      <p>Objet : ${data.object}</p>
+    </div>
+  </div>
+
+  <!-- TABLE -->
+  <table>
+    <thead>
+      <tr>
+        <th>DESIGNATION</th>
+        <th>UNITE</th>
+        <th>QUANTITE</th>
+        <th>P. UNITAIRE</th>
+        <th>P. TOTAL</th>
+      </tr>
+    </thead>
+    <tbody>
+    ${firstPageItems
+      .map(
+        (item) => `
+      <tr>
+        <td>${item.designation}</td>
+        <td>${item.unit}</td>
+        <td>${item.quantity}</td>
+        <td>${formatCurrency(item.unitPrice)}</td>
+        <td>${formatCurrency(item.totalPrice)}</td>
+      </tr>
+      `,
+      )
+      .join("")}
+    </tbody>
+  </table>
+
+  ${
+    restItems.length > 0
+      ? `
+  <div class="page-break"></div>
+  <div style="padding: 20px 30px;">
+    <table>
+      <thead>
+        <tr>
+          <th>DESIGNATION</th>
+          <th>UNITE</th>
+          <th>QUANTITE</th>
+          <th>P. UNITAIRE</th>
+          <th>P. TOTAL</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${restItems
+          .map(
+            (item) => `
+        <tr>
+          <td>${item.designation}</td>
+          <td>${item.unit}</td>
+          <td>${item.quantity}</td>
+          <td>${formatCurrency(item.unitPrice)}</td>
+          <td>${formatCurrency(item.totalPrice)}</td>
+        </tr>
+        `,
+          )
+          .join("")}
+      </tbody>
+    </table>
+
+    <div style="margin-top:8px; text-align:right; font-weight:bold;">
+      Montant restant : ${formatCurrency(restTotal)}
+    </div>
+  </div>
+  `
+      : ""
+  }
+  </table>
+
+  <!-- TOTAL -->
+  <table class="totals">
+    <tr>
+      <td>TOTAL MATERIEL</td>
+      <td>${totalmaterial}</td>
+    </tr>
+    <tr>
+      <td>TOTAL HT</td>
+      <td>${formatCurrency(totalht)}</td>
+    </tr>
+  </table>
+
+  <!-- AMOUNT TEXT -->
+  <div class="amount-text">
+    ARRETE LA PRESENTE FACTURE A LA SOMME DE :
+    TROIS MILLIONS SEPT CENT QUATRE-VINGT-DIX MILLE DEUX CENT CINQ FCFA
+  </div>
+
+  <!-- SIGNATURE -->
+  <div class="signature">
+    Le Responsable<br><br>
+    KONVELBO W-I Elisée
+  </div>
+
+  <!-- FOOTER
+  <div class="footer">
+    RCCM : BF OUA 2021 B 14234 – N° IFU : 00171842V – Régime Fiscal CME 2022<br>
+    CODEC : OUAGA – Tél : 70-19-72-85 / 78-33-13-06 – Email : innovtechsecurite@gmail.com<br>
+    Siège social : Ouagadougou – Capital : 1.000.000 FCFA
+  </div> -->
+
+</div>
+</body>
+</html>
+
+`;
+}

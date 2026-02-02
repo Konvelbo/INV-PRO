@@ -1,22 +1,25 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import {
-  InvoiceProps,
-  InvoiceItemProps,
-  generateInvoicePDF,
-} from "@/lib/invoice-pdf";
+import { Ref, useState, useEffect } from "react";
 import { InvoiceItemWithId, useInvoice } from "@/src/context/InvoiceContext";
-import { v4 as uuidv4 } from "uuid";
-import { ArrowBigDown, ArrowDown, CookingPot, Delete } from "lucide-react";
+import { UUIDTypes, v4 as uuidv4 } from "uuid";
+import { ArrowDown, CookingPot } from "lucide-react";
 import { Button } from "./ui/button";
-import ReactDOMServer from "react-dom/server";
-// import { useReactToPrint } from "react-to-print";
-import html2pdf from "html2pdf.js";
 
-export default function InvoiceCanvas() {
-  const divRef = useRef(null);
-  const divContent = divRef.current;
+export type itemsProps = {
+  id: UUIDTypes;
+  unit: string | number;
+  quantity: number;
+  unitPrice: number;
+  totalPrice: number;
+  designation: string;
+};
+
+export default function InvoiceCanvas({
+  divRef,
+}: {
+  divRef: Ref<HTMLDivElement>;
+}) {
   const {
     reference,
     city,
@@ -25,56 +28,89 @@ export default function InvoiceCanvas() {
     setClientName,
     object,
     setObject,
-    designation,
-    setDesignation,
-    unit,
-    setUnit,
-    quantity,
-    setQuantity,
-    unitPrice,
-    setUnitPrice,
-    totalPrice,
-    setTotalPrice,
-    totalMaterial,
-    setTotalMaterial,
-    totalHT,
-    setTotalHT,
-    managerName,
-    setManagerName,
-    amountWords,
-    setAmoutWorlds,
     itemsArr,
     setItemsArr,
+    setTotalHT,
+    totalMaterial,
+    setTotalMaterial,
   } = useInvoice();
 
   const [newItem, setNewItem] = useState({
     designation: "",
-    unit: "",
-    quantity: "",
-    unitPrice: "",
-    totalPrice: "",
+    unit: "U",
+    quantity: 0,
+    unitPrice: 0,
+    totalPrice: 0,
   });
 
+  const formatCurrency = (value: number) =>
+    new Intl.NumberFormat("fr-FR", {
+      style: "currency",
+      currency: "EUR",
+      minimumFractionDigits: 2,
+    }).format(value);
+
   const addItem = () => {
-    const itemWithId = { ...newItem, id: uuidv4() };
+    const itemWithId = {
+      ...newItem,
+      id: uuidv4(),
+      totalPrice: Number(newItem.quantity) * Number(newItem.unitPrice),
+    };
     setItemsArr([...itemsArr, itemWithId]);
     setNewItem({
       designation: "",
-      unit: "",
-      quantity: "",
-      unitPrice: "",
-      totalPrice: "",
+      unit: "U",
+      quantity: 0,
+      unitPrice: 0,
+      totalPrice: 0,
     });
   };
+
+  // Total général (somme des totaux de lignes)
+  const totalGeneral = itemsArr.reduce(
+    (sum, item) => sum + Number(item.totalPrice ?? (Number(item.quantity) * Number(item.unitPrice))),
+    0,
+  );
+  const totalMaterialGeneral = itemsArr.reduce(
+    (sum, item) => sum + Number(totalMaterial ?? (Number(item.quantity))),
+    0,
+  );
+
+  // Synchroniser le total global dans le contexte (totalHT / totalMaterial)
+  useEffect(() => {
+    if (typeof setTotalHT === "function") setTotalHT(totalGeneral);
+    if (typeof setTotalMaterial === "function") setTotalMaterial(totalMaterialGeneral);
+  }, [totalGeneral, totalMaterialGeneral,setTotalHT, setTotalMaterial]);
   type updateItemProps = (
     id: string | number,
     field: string,
     value: string | number,
   ) => void;
   const updateItem: updateItemProps = (id, field, value) => {
-    const updatedItems = itemsArr.map((item: InvoiceItemWithId) =>
-      item.id === id ? { ...item, [field]: value } : item,
-    );
+    const updatedItems = itemsArr.map((item: InvoiceItemWithId) => {
+      if (item.id !== id) return item;
+
+      const updatedItem: InvoiceItemWithId = {
+        ...item,
+        designation:
+          field === "designation" && typeof value === "string"
+            ? value
+            : item.designation,
+        unit:
+          field === "unit" && typeof value === "string"
+            ? String(value)
+            : item.unit,
+        quantity: field === "quantity" ? Number(value) : Number(item.quantity),
+        unitPrice:
+          field === "unitPrice" ? Number(value) : Number(item.unitPrice),
+        totalPrice: 0,
+        id: item.id,
+      };
+
+      // Recalculate totalPrice
+      updatedItem.totalPrice = updatedItem.quantity * updatedItem.unitPrice;
+      return updatedItem;
+    });
     setItemsArr(updatedItems);
   };
 
@@ -89,38 +125,23 @@ export default function InvoiceCanvas() {
     setItemsArr([]);
   };
 
-  const opt = {
-    margin: 1,
-    filename: "myfile.pdf",
-    jsPDF: { unit: "in", format: "letter", orientation: "portrait" },
-  };
-
-  const handlePrint = () => {
-     const element = document.getElementById("canvas") as HTMLDivElement
-
-    const options = {
-      margin: 10,
-      filename: "facture.pdf",
-      image: { type: "jpeg", quality: 0.98 },
-      html2canvas: { scale: 2 },
-      jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
-    };
-
-    html2pdf().from(element).set(options).save();
-
-    console.log(element)
-  };
-
   return (
     <div
       ref={divRef}
       id="canvas"
-      className="bg-white w-260 h-350 pt-70 px-10 text-black relative"
+      className="bg-white w-280 h-350 pt-70 px-10 text-black relative overflow-x-hidden"
     >
       <div className="flex justify-between items-centerrelative w-full">
         <h1 className="underline mb-3">PROFORMA : {reference}</h1>
         <h2>
-          {city} le {new Date().toLocaleDateString("fr-FR")}
+          <input
+            type="text"
+            value={city}
+            onChange={(e) => setCity(e.target.value)}
+            placeholder="City"
+            className="border-none outline-none w-35"
+          />
+          le {new Date().toLocaleDateString("fr-FR")}
         </h2>
       </div>
       <div className="border h-35 w-full">
@@ -133,8 +154,26 @@ export default function InvoiceCanvas() {
           </div>
         </div>
         <div className="px-5 mt-2">
-          <h1>Client: {clientName}</h1>
-          <h1>Object: {object}</h1>
+          <h1>
+            Client:
+            <input
+              type="text"
+              value={clientName}
+              onChange={(e) => setClientName(e.target.value)}
+              placeholder="ClientName"
+              className="border-none outline-none w-90 pl-2"
+            />
+          </h1>
+          <h1>
+            Object:
+            <input
+              type="text"
+              value={object}
+              onChange={(e) => setObject(e.target.value)}
+              placeholder="Object"
+              className="border-none outline-none w-90 pl-2"
+            />
+          </h1>
         </div>
       </div>
       <table>
@@ -181,7 +220,7 @@ export default function InvoiceCanvas() {
                   type="text"
                   value={item.quantity}
                   onChange={(e) =>
-                    updateItem(item.id, "quantity", e.target.value)
+                    updateItem(item.id, "quantity", Number(e.target.value))
                   }
                   placeholder="Quantity"
                   className="border-none outline-none w-20"
@@ -190,24 +229,16 @@ export default function InvoiceCanvas() {
               <td>
                 <input
                   type="text"
-                  value={item.unitPrice}
+                  value={formatCurrency(item.unitPrice)}
                   onChange={(e) =>
-                    updateItem(item.id, "unitPrice", e.target.value)
+                    updateItem(item.id, "unitPrice", Number(e.target.value))
                   }
                   placeholder="Unit price"
                   className="border-none outline-none w-40"
                 />
               </td>
               <td>
-                <input
-                  type="text"
-                  value={item.totalPrice}
-                  onChange={(e) =>
-                    updateItem(item.id, "totalPrice", e.target.value)
-                  }
-                  placeholder="Total price"
-                  className="border-none outline-none w-40"
-                />
+                <h2>{formatCurrency(item.totalPrice)}</h2>
               </td>
             </tr>
           ))}
@@ -238,9 +269,14 @@ export default function InvoiceCanvas() {
               <input
                 type="text"
                 value={newItem.quantity}
-                onChange={(e) =>
-                  setNewItem({ ...newItem, quantity: e.target.value })
-                }
+                onChange={(e) => {
+                  const q = Number(e.target.value);
+                  setNewItem((prev) => ({
+                    ...prev,
+                    quantity: q,
+                    totalPrice: q * Number(prev.unitPrice),
+                  }));
+                }}
                 placeholder="Quantity"
                 className="border-none outline-none w-20"
               />
@@ -249,23 +285,20 @@ export default function InvoiceCanvas() {
               <input
                 type="text"
                 value={newItem.unitPrice}
-                onChange={(e) =>
-                  setNewItem({ ...newItem, unitPrice: e.target.value })
-                }
+                onChange={(e) => {
+                  const up = Number(e.target.value);
+                  setNewItem((prev) => ({
+                    ...prev,
+                    unitPrice: up,
+                    totalPrice: up * Number(prev.quantity),
+                  }));
+                }}
                 placeholder="Unit price"
                 className="border-none outline-none w-40"
               />
             </td>
             <td>
-              <input
-                type="text"
-                value={newItem.totalPrice}
-                onChange={(e) =>
-                  setNewItem({ ...newItem, totalPrice: e.target.value })
-                }
-                placeholder="Total price"
-                className="border-none outline-none w-40"
-              />
+              <h2>{formatCurrency(newItem.totalPrice)}</h2>
             </td>
             <ArrowDown
               onClick={addItem}
@@ -274,13 +307,20 @@ export default function InvoiceCanvas() {
           </tr>
         </tbody>
       </table>
+
+      <div className="mt-2 w-full flex justify-end">
+        <div className="totals text-right">
+          <span className="font-bold mr-4">Total général :</span>
+          <span>{formatCurrency(totalGeneral)}</span>
+        </div>
+      </div>
+
       <Button
         onClick={clearAllItems}
         className="mt-4 p-5 bg-red-500 text-white"
       >
         Clear All Items
       </Button>
-      <Button onClick={handlePrint}>Print</Button>
     </div>
   );
 }

@@ -1,33 +1,48 @@
-import { generateInvoicePDF, InvoiceProps } from "@/lib/invoice-pdf";
-import { NextRequest, NextResponse } from "next/server";
+import puppeteer from "puppeteer";
+import { invoiceTemplate } from "@/lib/invoice-pdf";
 
-export async function POST(request: NextRequest) {
+export async function POST(req: Request) {
   try {
-    const body = await request.json();
-    const { preview, ...invoiceData } = body;
+    const data = await req.json();
 
-    // Générer le PDF
-    const pdfBuffer = await generateInvoicePDF(invoiceData as InvoiceProps);
+    // Validate input data
+    if (!data || !data.reference || !data.clientName || !data.items) {
+      throw new Error("Invalid input data. Required fields are missing.");
+    }
 
-    // Déterminer le type de disposition
-    const disposition = preview
-      ? "inline; filename=invoice.pdf"
-      : "attachment; filename=invoice.pdf";
+    console.log("DATA RECEIVED:", data);
 
-    // Retourner le PDF en tant que Uint8Array
-    return new NextResponse(new Uint8Array(pdfBuffer), {
-      status: 200,
+    const html = invoiceTemplate(data);
+
+    const browser = await puppeteer.launch({
+      headless: true,
+      args: ["--no-sandbox", "--disable-setuid-sandbox"],
+    });
+
+    const page = await browser.newPage();
+    await page.setContent(html, { waitUntil: "networkidle0" });
+
+    const pdf = await page.pdf({
+      format: "A4",
+      printBackground: true,
+    });
+
+    await browser.close();
+
+    return new Response(pdf, {
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": disposition,
-        "Content-Length": pdfBuffer.length.toString(),
       },
     });
-  } catch (error) {
-    console.error("Erreur lors de la génération du PDF:", error);
-    return NextResponse.json(
-      { error: "Erreur lors de la génération du PDF" },
-      { status: 500 },
+  } catch (error: any) {
+    console.error("❌ PDF GENERATION ERROR:", error);
+
+    return new Response(
+      JSON.stringify({
+        message: "PDF generation failed.",
+        error: error?.message || "Unknown error.",
+      }),
+      { status: 500, headers: { "Content-Type": "application/json" } },
     );
   }
 }
